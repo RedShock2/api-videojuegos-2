@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tienda de Videojuegos</title>
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-light">
+
+<div class="container py-4">
+
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">Tienda de Videojuegos</h1>
+    <div>
+      <button id="btnLogout" class="btn btn-outline-light btn-sm d-none">Cerrar sesión</button>
+    </div>
+  </div>
+
+  <!-- LOGIN -->
+  <section id="secLogin" class="card bg-secondary-subtle text-dark">
+    <div class="card-body">
+      <h2 class="h5 mb-3">Iniciar sesión</h2>
+      <form id="frmLogin" class="row g-3">
+        <div class="col-md-5">
+          <label class="form-label">Email</label>
+          <input type="email" class="form-control" id="loginEmail" required>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">Password</label>
+          <input type="password" class="form-control" id="loginPass" required>
+        </div>
+        <div class="col-md-2 d-grid">
+          <label class="form-label invisible">.</label>
+          <button class="btn btn-primary">Entrar</button>
+        </div>
+      </form>
+      <div class="small mt-2 text-muted">Tip: usa el usuario que registraste (p. ej. luis@test.com / 123456)</div>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <section id="secApp" class="d-none">
+    <div class="d-flex justify-content-between align-items-center my-3">
+      <h2 class="h5 m-0">Inventario</h2>
+      <div class="d-flex gap-2">
+        <input id="txtSearch" class="form-control form-control-sm" placeholder="Buscar título..." />
+        <button id="btnNuevo" class="btn btn-success btn-sm">+ Nuevo</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-dark table-striped align-middle">
+        <thead>
+          <tr>
+            <th>Título</th>
+            <th>Género</th>
+            <th>Plataforma</th>
+            <th class="text-end">Precio</th>
+            <th class="text-end">Stock</th>
+            <th style="width: 140px;"></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL: Crear/Editar -->
+<div class="modal fade" id="modalJuego" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="frmJuego">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalTitle">Nuevo juego</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+
+        <!-- ✅ NUEVO: Buscador CheapShark -->
+        <div class="mb-2 d-flex gap-2">
+          <input type="text" id="buscadorExt" class="form-control" placeholder="Buscar precios (CheapShark)">
+          <button type="button" id="btnBuscarExt" class="btn btn-outline-secondary btn-sm">Buscar</button>
+        </div>
+        <div id="extInfo" class="small text-muted mb-2"></div>
+        <!-- /NUEVO -->
+
+        <input type="hidden" id="juegoId">
+        <div class="mb-2">
+          <label class="form-label">Título</label>
+          <input type="text" id="titulo" class="form-control" required>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-2">
+            <label class="form-label">Género</label>
+            <input type="text" id="genero" class="form-control" required>
+          </div>
+          <div class="col-md-6 mb-2">
+            <label class="form-label">Plataforma</label>
+            <input type="text" id="plataforma" class="form-control" required>
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-2">
+            <label class="form-label">Precio</label>
+            <input type="number" id="precio" class="form-control" min="0" step="0.01" required>
+          </div>
+          <div class="col-md-6 mb-2">
+            <label class="form-label">Stock</label>
+            <input type="number" id="stock" class="form-control" min="0" step="1" required>
+          </div>
+        </div>
+        <div class="small text-muted">Los campos son obligatorios.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  // ==== CONFIG ====
+  const API = 'http://localhost:3000';
+  const $ = (s) => document.querySelector(s);
+  const modal = new bootstrap.Modal('#modalJuego');
+
+  // ==== UTILS ====
+  function getToken() { return localStorage.getItem('token') || ''; }
+  function setToken(t) { localStorage.setItem('token', t); }
+  function clearToken() { localStorage.removeItem('token'); }
+  function showSection(isLogged) {
+    $('#secLogin').classList.toggle('d-none', isLogged);
+    $('#secApp').classList.toggle('d-none', !isLogged);
+    $('#btnLogout').classList.toggle('d-none', !isLogged);
+  }
+
+  // fetch con Promesas (manejo de headers y token)
+  function apiFetch(path, opts={}) {
+    const headers = Object.assign(
+      { 'Content-Type': 'application/json' },
+      opts.headers || {}
+    );
+    const token = getToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+
+    return fetch(API + path, Object.assign({}, opts, { headers }))
+      .then(async res => {
+        const text = await res.text(); // algunas respuestas pueden venir vacías
+        const data = text ? JSON.parse(text) : {};
+        if (!res.ok) {
+          const msg = data?.msg || res.statusText;
+          return Promise.reject(new Error(msg));
+        }
+        return data;
+      });
+  }
+
+  // ==== LOGIN ====
+  $('#frmLogin').addEventListener('submit', e => {
+    e.preventDefault();
+    const email = $('#loginEmail').value.trim();
+    const password = $('#loginPass').value.trim();
+
+    apiFetch('/api/usuarios/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password })
+    })
+    .then(data => {
+      setToken(data.token);
+      showSection(true);
+      loadJuegos();
+    })
+    .catch(err => alert('Error login: ' + err.message));
+  });
+
+  $('#btnLogout').addEventListener('click', () => {
+    clearToken();
+    showSection(false);
+  });
+
+  // ==== JUEGOS ====
+  const tbody = $('#tbody');
+
+  function renderJuegos(list=[]) {
+    tbody.innerHTML = list.map(j => `
+      <tr>
+        <td>${j.titulo}</td>
+        <td>${j.genero}</td>
+        <td>${j.plataforma}</td>
+        <td class="text-end">$${Number(j.precio).toFixed(2)}</td>
+        <td class="text-end">${j.stock}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-warning me-1" onclick='editJuego(${JSON.stringify(j)})'>Editar</button>
+          <button class="btn btn-sm btn-danger" onclick="delJuego('${j._id}')">Borrar</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function loadJuegos(query='') {
+    const q = query ? `?q=${encodeURIComponent(query)}` : '';
+    apiFetch('/api/juegos' + q)
+      .then(renderJuegos)
+      .catch(err => alert('Error cargando juegos: ' + err.message));
+  }
+
+  // Buscar por título (debounce simple)
+  $('#txtSearch').addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    clearTimeout(window._t);
+    window._t = setTimeout(() => loadJuegos(q), 250);
+  });
+
+  // NUEVO
+  $('#btnNuevo').addEventListener('click', () => {
+    $('#juegoId').value = '';
+    $('#modalTitle').textContent = 'Nuevo juego';
+    $('#titulo').value = '';
+    $('#genero').value = '';
+    $('#plataforma').value = '';
+    $('#precio').value = '';
+    $('#stock').value = 0;
+    $('#buscadorExt').value = '';
+    $('#extInfo').textContent = '';
+    modal.show();
+  });
+
+  // EDITAR
+  window.editJuego = (j) => {
+    $('#juegoId').value = j._id;
+    $('#modalTitle').textContent = 'Editar juego';
+    $('#titulo').value = j.titulo;
+    $('#genero').value = j.genero;
+    $('#plataforma').value = j.plataforma;
+    $('#precio').value = j.precio;
+    $('#stock').value = j.stock;
+    $('#buscadorExt').value = j.titulo;
+    $('#extInfo').textContent = '';
+    modal.show();
+  };
+
+  // GUARDAR (create / update)
+  $('#frmJuego').addEventListener('submit', e => {
+    e.preventDefault();
+    const id = $('#juegoId').value;
+    const body = {
+      titulo: $('#titulo').value.trim(),
+      genero: $('#genero').value.trim(),
+      plataforma: $('#plataforma').value.trim(),
+      precio: Number($('#precio').value),
+      stock: Number($('#stock').value)
+    };
+    const method = id ? 'PUT' : 'POST';
+    const path = id ? `/api/juegos/${id}` : '/api/juegos';
+
+    apiFetch(path, { method, body: JSON.stringify(body) })
+      .then(() => {
+        modal.hide();
+        loadJuegos($('#txtSearch').value.trim());
+      })
+      .catch(err => alert('Error guardando: ' + err.message));
+  });
+
+  // BORRAR
+  window.delJuego = (id) => {
+    if (!confirm('¿Eliminar este juego?')) return;
+    apiFetch(`/api/juegos/${id}`, { method: 'DELETE' })
+      .then(() => loadJuegos($('#txtSearch').value.trim()))
+      .catch(err => alert('Error eliminando: ' + err.message));
+  };
+
+  // ✅ NUEVO: Integración CheapShark (sin API key)
+  $('#btnBuscarExt').addEventListener('click', () => {
+    const q = $('#buscadorExt').value.trim() || $('#titulo').value.trim();
+    if (!q) return alert('Escribe un título para buscar');
+    $('#extInfo').textContent = 'Buscando...';
+
+    apiFetch(`/api/externa/cheapshark/search?q=${encodeURIComponent(q)}`)
+      .then(list => {
+        if (!list.length) {
+          $('#extInfo').textContent = 'Sin resultados.';
+          return null;
+        }
+        const g = list[0];
+        // Prellenar
+        $('#titulo').value = g.external || $('#titulo').value;
+        $('#extInfo').innerHTML = `Coincidencia: <b>${g.external}</b> (Cheapest: $${g.cheapest})`;
+        return apiFetch(`/api/externa/cheapshark/deals?id=${g.gameID}`);
+      })
+      .then(deals => {
+        if (!deals) return;
+        const best = deals.sort((a,b)=> Number(a.salePrice) - Number(b.salePrice))[0];
+        if (best) {
+          $('#precio').value = Number(best.salePrice);
+          $('#extInfo').innerHTML += ` — Mejor oferta: $${best.salePrice} en tienda ${best.storeID}`;
+        }
+      })
+      .catch(err => {
+        $('#extInfo').textContent = '';
+        alert('CheapShark error: ' + err.message);
+      });
+  });
+
+  // Auto-login si ya hay token
+  (function init() {
+    if (getToken()) {
+      showSection(true);
+      loadJuegos();
+    } else {
+      showSection(false);
+    }
+  })();
+</script>
+</body>
+</html>
